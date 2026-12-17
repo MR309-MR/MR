@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MR</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&family=Readex+Pro:wght@400;600&family=Reem+Kufi:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--s:#fff;--line:#B3DCEF;--ink:#04202E;--mut:#3F6B84;--gold:#0F5E83;--bad:#D94D58}
+*{box-sizing:border-box}body{margin:0;background:#E1F2FA;color:var(--ink);font-family:'Readex Pro',sans-serif;font-size:15px}
+main{max-width:640px;margin:auto;padding:16px 16px 100px}
+h1,h2,h3{font-family:'Reem Kufi',sans-serif;color:var(--gold);margin:10px 0}
+.card{display:block;width:100%;text-align:right;background:var(--s);border:1px solid var(--line);border-radius:20px;padding:14px;margin-bottom:10px;font:inherit;color:inherit;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.mut{color:var(--mut);font-size:13px}
+button{font:inherit;cursor:pointer}.btn{background:var(--gold);color:#fff;border:0;border-radius:99px;padding:9px 16px}.btn.alt{background:var(--s);color:var(--gold);border:1px solid var(--line)}.btn.bad{background:var(--s);color:var(--bad);border:1px solid var(--bad)}.btn:disabled{opacity:.5}
+input,textarea,select{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--s);color:var(--ink)}
+input[type=checkbox]{width:auto;margin:0 0 0 8px}label{display:block;margin:8px 0}
+textarea{min-height:90px}textarea.body{min-height:45vh;font-family:'Noto Naskh Arabic',serif;font-size:19px;line-height:1.9}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;background:var(--s);border-top:1px solid var(--line);padding:8px 4px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;border-radius:99px;padding:8px 2px;color:var(--mut);font-size:13px}nav button.on{background:#d9e8ef;color:var(--gold);font-weight:600}
+.read{font-family:'Noto Naskh Arabic',serif;line-height:2.1;white-space:pre-wrap;overflow-wrap:anywhere;background:#F4FAFD;border-radius:20px;padding:18px}
+.read.night{background:#04202E;color:#E1F2FA}
+#toast{position:fixed;bottom:90px;inset-inline:20px;background:var(--ink);color:#fff;border-radius:14px;padding:12px;text-align:center;display:none}
+</style></head><body><main id="m">جارٍ التحميل…</main><nav id="n"></nav><div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script>
+const URL_='https://damkknghjxxojdvshbmu.supabase.co',KEY='sb_publishable_JW9GOUdLAwx-Ss1jHZHeZQ_rN0Lq23k';
+const PERMS={view:'قراءة المحتوى المرسل للمراجعة',decide:'قبول ورفض وإيقاف الروايات',notes:'إرجاع الرواية بملاحظات',delete:'حذف الروايات والتعليقات',reports:'معالجة البلاغات',ban:'حظر المستخدمين',cats:'إدارة التصنيفات',curate:'تنسيق الرئيسية',stats:'الإحصائيات',audit:'سجل العمليات',filter:'كلمات الفلترة'};
+const ST={draft:'مسودة',pending:'قيد المراجعة',approved:'مقبولة',changes:'تحتاج تعديل',rejected:'مرفوضة'};
+const ERR={BLOCKED_CONTENT:'النص يحتوي كلمة محظورة',NEED_DESC:'اكتب نبذة للرواية أولًا',NEED_CHAPTER:'أضف فصلًا واحدًا على الأقل',NEED_REASON:'السبب مطلوب',CONTENT_CHANGED:'الكاتب عدّل النص، راجعه من جديد',NOT_PENDING:'الرواية لم تعد بانتظار المراجعة',NO_PERMISSION:'ليست لديك صلاحية',IS_OWNER:'لا يمكن حظر المالك',SELF:'لا يمكنك حظر نفسك',LAST_OWNER:'لا يمكن حذف حساب المالك الوحيد','Invalid login credentials':'البريد أو كلمة المرور غير صحيحة','Email not confirmed':'فعّل بريدك من الرسالة أولًا'};
+let sb,uid=null,me=null,roles=[],tab='home',seq=0;
+const $=id=>document.getElementById(id);
+function h(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});e.append(...kids.flat().filter(k=>k!=null&&k!==false));return e}
+let tt;function toast(t){$('toast').textContent=t;$('toast').style.display='block';clearTimeout(tt);tt=setTimeout(()=>$('toast').style.display='none',4000)}
+const fail=e=>{const m=String(e?.message||e);toast(ERR[Object.keys(ERR).find(k=>m.includes(k))]||'تعذر تنفيذ العملية: '+m)};
+const btn=(t,f,c='')=>{const b=h('button',{className:'btn '+c,type:'button'},t);b.onclick=async()=>{b.disabled=true;try{await f(b)}catch(e){fail(e)}b.disabled=false};return b};
+const ok=async q=>{const{data,error}=await q;if(error)throw error;return data};
+const rpc=(n,a)=>ok(sb.rpc(n,a));
+const can=p=>!!me&&!me.banned&&(me.is_owner||(roles.find(r=>r.id===me.role_id)?.perms||[]).includes(p));
+const isStaff=()=>['view','reports','stats','ban','cats','curate','audit','filter'].some(can);
+const nameOf=p=>p?.pen_name||p?.display_name||'كاتب';
+const card=(title,sub,f)=>{const c=h(f?'button':'div',{className:'card'},h('strong',{},title),sub?h('div',{className:'mut'},sub):null);if(f)c.onclick=f;return c};
+const empty=t=>h('p',{className:'mut'},t);
+const input=(placeholder,value='',type='text')=>h('input',{placeholder,value,type});
+const names=async ids=>{ids=[...new Set(ids.filter(Boolean))];if(!ids.length)return{};const r=await ok(sb.from('profiles').select('id,display_name,pen_name').in('id',ids));return Object.fromEntries(r.map(p=>[p.id,nameOf(p)]))};
+
+async function loadMe(){
+  roles=await ok(sb.from('roles').select('*').order('created_at'));
+  me=uid?await ok(sb.from('profiles').select('id,display_name,pen_name,bio,is_owner,role_id,banned').eq('id',uid).maybeSingle()):null;
+}
+function nav(){const items=[['home','الرئيسية'],['write','كتاباتي'],['lib','مكتبتي'],['acct','حسابي']];if(isStaff())items.push(['admin','الإدارة']);
+  $('n').replaceChildren(...items.map(([k,t])=>{const b=h('button',{className:tab===k?'on':''},t);b.onclick=()=>show(k);return b}))}
+async function show(name,...args){
+  if(['home','write','lib','acct','admin'].includes(name))tab=name;
+  if(!uid&&['write','lib'].includes(name))name='acct';
+  const s=++seq;nav();$('m').replaceChildren(empty('جارٍ التحميل…'));
+  try{const els=await screens[name](...args);if(s===seq){$('m').replaceChildren(...els.flat().filter(Boolean));scrollTo(0,0)}}
+  catch(e){if(s===seq){$('m').replaceChildren(btn('إعادة المحاولة',()=>show(name,...args)));fail(e)}}
+}
+const visibleBooks=async()=>ok(sb.from('pub_books').select('*').eq('hidden',false).eq('deleted',false).order('published_at',{ascending:false}).limit(500));
+
+const screens={
+  async home(){
+    const[books,cfg,lists]=await Promise.all([visibleBooks(),ok(sb.from('app_config').select('*').eq('id',1).maybeSingle()),ok(sb.from('home_lists').select('*').order('pos'))]);
+    const who=await names(books.map(b=>b.author_id));
+    const item=b=>card(b.title,who[b.author_id]+' · '+b.category,()=>show('book',b.id));
+    const picked=books.filter(b=>lists.some(l=>l.book_id===b.id));
+    const q=input('ابحث بالعنوان أو التصنيف أو الكاتب…'),box=h('div');
+    const draw=()=>{const s=q.value.trim(),f=books.filter(b=>(b.title+' '+b.category+' '+who[b.author_id]).includes(s));box.replaceChildren(...(f.length?f.map(item):[empty('لا توجد روايات')]))};
+    q.oninput=draw;draw();
+    return[h('h1',{},cfg?.app_name||'MR'),empty(cfg?.tagline||''),q,picked.length?[h('h3',{},'المختارة'),picked.map(item)]:null,h('h3',{},'أحدث الروايات'),box];
+  },
+  async book(id){
+    const b=await ok(sb.from('pub_books').select('*').eq('id',id).maybeSingle());if(!b)return[empty('الرواية غير متاحة')];
+    const ch=await ok(sb.from('pub_chapters').select('id,no,title').eq('book_id',id).order('no'));
+    const who=await names([b.author_id]);
+    const out=[h('h2',{},b.title),empty(who[b.author_id]+' · '+b.category),h('p',{},b.description),...ch.map((c,i)=>card((i+1)+'. '+c.title,null,()=>show('read',id,i)))];
+    if(uid){
+      const fav=await ok(sb.from('favorites').select('book_id').eq('book_id',id).eq('user_id',uid).maybeSingle());
+      out.push(h('div',{className:'row'},
+        btn(fav?'إزالة من المفضلة':'أضف للمفضلة',async()=>{await ok(fav?sb.from('favorites').delete().eq('book_id',id).eq('user_id',uid):sb.from('favorites').insert({book_id:id}));show('book',id)},'alt'),
+        btn('إبلاغ',async()=>{const r=prompt('ما سبب البلاغ؟');if(!r?.trim())return;await ok(sb.from('reports').insert({target_type:'book',book_id:id,title:b.title,reason:r.trim().slice(0,60)}));toast('وصل بلاغك')},'alt')));
+    }
+    const act=(label,a,cls)=>btn(label,async()=>{let r='';if(a==='suspend'||a==='delete'){r=prompt('السبب؟');if(!r?.trim())return}await rpc('decide_book',{p_book:id,p_action:a,p_reason:r});toast('تم');show('book',id)},cls);
+    const tools=[can('decide')&&!b.deleted&&(b.hidden?act('إعادة النشر','unsuspend'):act('إيقاف','suspend','alt')),can('delete')&&(b.deleted?act('استعادة','restore'):act('حذف','delete','bad')),
+      can('curate')&&btn('تثبيت/إلغاء في المختارة',async()=>{const cur=(await ok(sb.from('home_lists').select('book_id').eq('list','picks').order('pos'))).map(x=>x.book_id);await rpc('set_home_list',{p_list:'picks',p_ids:cur.includes(id)?cur.filter(x=>x!==id):[id,...cur]});toast('تم')},'alt')].filter(Boolean);
+    if(tools.length)out.push(h('h3',{},'أدوات الإدارة'),h('div',{className:'row'},tools));
+    return out;
+  },
+  async read(id,i){
+    const ch=await ok(sb.from('pub_chapters').select('*').eq('book_id',id).order('no')),c=ch[i];
+    if(!c)return[btn('رجوع',()=>show('book',id),'alt')];
+    if(uid){sb.rpc('record_read',{p_book:id}).then(()=>{});sb.from('progress').upsert({user_id:uid,book_id:id,chapter_idx:i}).then(()=>{})}
+    const t=h('div',{className:'read'},c.body);let size=20;t.style.fontSize=size+'px';
+    const cm=await ok(sb.from('comments').select('id,user_id,body').eq('book_id',id).eq('chapter_no',c.no).order('created_at'));
+    const who=await names(cm.map(x=>x.user_id));
+    const box=h('textarea',{placeholder:'اكتب تعليقك…',maxLength:500});
+    return[h('div',{className:'row'},btn('رجوع',()=>show('book',id),'alt'),btn('أ+',()=>{size=Math.min(32,size+2);t.style.fontSize=size+'px'},'alt'),btn('أ−',()=>{size=Math.max(16,size-2);t.style.fontSize=size+'px'},'alt'),btn('ليلي',()=>{t.className=t.className==='read'?'read night':'read'},'alt')),
+      h('h2',{},c.title),t,h('div',{className:'row'},i>0&&btn('السابق',()=>show('read',id,i-1),'alt'),i<ch.length-1&&btn('التالي',()=>show('read',id,i+1))),
+      h('h3',{},'التعليقات'),cm.map(x=>h('div',{className:'card'},h('strong',{},who[x.user_id]),h('div',{},x.body),(x.user_id===uid||can('delete'))&&btn('حذف',async()=>{await rpc('delete_comment',{p_id:x.id});show('read',id,i)},'bad'))),
+      uid?[box,btn('إرسال',async()=>{if(!box.value.trim())return;await ok(sb.from('comments').insert({book_id:id,chapter_no:c.no,body:box.value.trim()}));show('read',id,i)})]:empty('سجّل الدخول للتعليق')];
+  },
+  async lib(){
+    const[books,fav,prog]=await Promise.all([visibleBooks(),ok(sb.from('favorites').select('book_id').eq('user_id',uid)),ok(sb.from('progress').select('book_id,chapter_idx').eq('user_id',uid))]);
+    const f=books.filter(b=>fav.some(x=>x.book_id===b.id)||prog.some(x=>x.book_id===b.id));
+    return[h('h2',{},'مكتبتي'),f.length?f.map(b=>{const p=prog.find(x=>x.book_id===b.id);return card(b.title,p?'وصلت للفصل '+(p.chapter_idx+1):'في المفضلة',()=>show('book',b.id))}):empty('ما تقرأه أو تفضله يظهر هنا')];
+  },
+  async write(){
+    if(!me.pen_name){const n=input('اسمك ككاتب');return[h('h2',{},'ابدأ الكتابة'),n,btn('حفظ',async()=>{if(!n.value.trim())return;await ok(sb.from('profiles').update({pen_name:n.value.trim()}).eq('id',uid));await loadMe();show('write')})]}
+    const mine=await ok(sb.from('books').select('*').eq('author_id',uid).order('created_at',{ascending:false}));
+    const notes=await ok(sb.from('notices').select('msg,reason').eq('user_id',uid).order('created_at',{ascending:false}).limit(5));
+    return[h('h2',{},'كتاباتي'),btn('+ رواية جديدة',async()=>{const b=await ok(sb.from('books').insert({title:'رواية بلا عنوان'}).select().single());show('edit',b.id)}),h('div',{className:'row'}),
+      mine.map(b=>card(b.title,ST[b.review_state],()=>show('edit',b.id))),notes.length?[h('h3',{},'الإشعارات'),notes.map(n=>card(n.msg,n.reason))]:null];
+  },
+  async edit(id){
+    const[b,ch,cats]=await Promise.all([ok(sb.from('books').select('*').eq('id',id).single()),ok(sb.from('chapters').select('*').eq('book_id',id).order('no')),ok(sb.from('categories').select('name').order('pos'))]);
+    const title=input('عنوان الرواية',b.title),desc=h('textarea',{placeholder:'نبذة',value:b.description,maxLength:1200}),cat=h('select',{},cats.map(c=>h('option',{value:c.name,selected:c.name===b.category},c.name)));
+    const save=()=>ok(sb.from('books').update({title:title.value.trim()||'رواية بلا عنوان',description:desc.value.trim(),category:cat.value}).eq('id',id));
+    return[btn('رجوع',()=>show('write'),'alt'),h('h2',{},'تحرير الرواية'),empty(ST[b.review_state]+(b.review_reason?': '+b.review_reason:'')),title,cat,desc,h('h3',{},'الفصول'),
+      ch.map((c,i)=>card((i+1)+'. '+c.title,c.body.length+' حرف',async()=>{try{await save();show('chapter',id,c)}catch(e){fail(e)}})),
+      btn('+ فصل جديد',async()=>{await save();show('chapter',id,{no:ch.length?ch[ch.length-1].no+1:1,title:'',body:''})},'alt'),
+      h('div',{className:'row'},btn('حفظ',async()=>{await save();toast('تم الحفظ')},'alt'),
+        btn('إرسال للمراجعة',async()=>{await save();await rpc('submit_book',{p_book:id});toast('أُرسلت للمراجعة');show('write')}),
+        btn('حذف المسودة',async()=>{if(!confirm('حذف المسودة؟ النسخة المنشورة لا تتأثر.'))return;await ok(sb.from('books').delete().eq('id',id));show('write')},'bad'))];
+  },
+  async chapter(id,c){
+    const t=input('عنوان الفصل',c.title),x=h('textarea',{className:'body',placeholder:'اكتب هنا…',value:c.body,maxLength:50000});
+    const save=async()=>{if(!t.value.trim()||!x.value.trim()){toast('اكتب العنوان والنص');return false}
+      const v={title:t.value.trim(),body:x.value};
+      if(c.id)await ok(sb.from('chapters').update(v).eq('id',c.id));else c=await ok(sb.from('chapters').insert({...v,book_id:id,no:c.no}).select().single());
+      return true};
+    return[btn('رجوع',async()=>{if((t.value!==c.title||x.value!==c.body)&&!confirm('الخروج بدون حفظ؟'))return;show('edit',id)},'alt'),h('h2',{},'تحرير الفصل'),t,x,
+      h('div',{className:'row'},btn('حفظ',async()=>{if(await save()){c={...c,title:t.value,body:x.value};toast('تم الحفظ')}}),c.id&&btn('حذف الفصل',async()=>{if(!confirm('حذف الفصل؟'))return;await ok(sb.from('chapters').delete().eq('id',c.id));show('edit',id)},'bad'))];
+  },
+  async acct(){
+    if(uid)return[h('h2',{},'حسابي'),card(nameOf(me),me.is_owner?'المالك':roles.find(r=>r.id===me.role_id)?.name||'عضو'),
+      h('div',{className:'row'},btn('تسجيل الخروج',async()=>{await sb.auth.signOut()},'alt'),btn('حذف حسابي',async()=>{if(!confirm('حذف الحساب وكل رواياتك نهائيًا؟'))return;await rpc('delete_my_account');await sb.auth.signOut({scope:'local'})},'bad'))];
+    const nm=input('الاسم (للتسجيل الجديد)'),em=input('البريد الإلكتروني','','email'),pw=input('كلمة المرور (8 أحرف على الأقل)','','password'),agree=h('input',{type:'checkbox'});
+    const cred=()=>({email:em.value.trim(),password:pw.value});
+    return[h('h2',{},'الدخول'),em,pw,btn('دخول',async()=>{const{error}=await sb.auth.signInWithPassword(cred());if(error)throw error;tab='home'}),
+      h('h3',{},'حساب جديد'),nm,h('label',{},agree,'أوافق على عدم نشر محتوى مسيء أو مخالف أو منقول'),
+      btn('إنشاء الحساب بالبريد وكلمة المرور أعلاه',async()=>{if(!agree.checked)return toast('وافق على الشرط أولًا');if(!nm.value.trim()||pw.value.length<8)return toast('اكتب الاسم وكلمة مرور من 8 أحرف');
+        const{data,error}=await sb.auth.signUp({...cred(),options:{data:{display_name:nm.value.trim().slice(0,40)},emailRedirectTo:location.origin+location.pathname}});if(error)throw error;if(!data.session)toast('أرسلنا رسالة تفعيل إلى بريدك')},'alt'),
+      h('div',{className:'row'},btn('نسيت كلمة المرور',async()=>{if(!em.value.trim())return toast('اكتب بريدك أولًا');const{error}=await sb.auth.resetPasswordForEmail(em.value.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;toast('تحقق من بريدك')},'alt'))];
+  },
+  async admin(){
+    if(!isStaff())return[empty('للإدارة فقط')];
+    const items=[[can('view'),'المراجعة','queue'],[can('reports'),'البلاغات','reports'],[me.is_owner||can('ban'),'المستخدمون','users'],[me.is_owner,'الرتب','roles'],[can('cats'),'التصنيفات','cats'],[can('filter'),'الكلمات المحظورة','terms'],[can('stats'),'الإحصائيات','stats'],[can('audit'),'السجل','audit']];
+    return[h('h2',{},'لوحة الإدارة'),items.filter(x=>x[0]).map(x=>card(x[1],null,()=>show(x[2])))];
+  },
+  async queue(){
+    const l=await ok(sb.from('books').select('*').eq('review_state','pending').order('submitted_at'));
+    return[back(),h('h2',{},'بانتظار المراجعة'),l.length?l.map(b=>card(b.title,b.flags?.length?'كلمات مرصودة: '+b.flags.join('، '):b.category,()=>show('review',b.id))):empty('لا يوجد شيء')];
+  },
+  async review(id){
+    const b=await ok(sb.from('books').select('*').eq('id',id).single()),ch=await ok(sb.from('chapters').select('*').eq('book_id',id).order('no'));
+    const act=(label,a,cls)=>btn(label,async()=>{let r='';if(a!=='publish'){r=prompt('السبب؟');if(!r?.trim())return}await rpc('decide_book',{p_book:id,p_action:a,p_reason:r,p_expected:b.updated_at});toast('تم');show('queue')},cls);
+    return[btn('رجوع',()=>show('queue'),'alt'),h('h2',{},b.title),h('p',{},b.description),ch.map(c=>[h('h3',{},c.title),h('div',{className:'read'},c.body)]),
+      h('div',{className:'row'},can('decide')&&act('قبول ونشر','publish'),can('notes')&&act('إرجاع للتعديل','changes','alt'),can('decide')&&act('رفض','rejected','bad'))];
+  },
+  async reports(){
+    const l=await ok(sb.from('reports').select('*').eq('status','open').order('created_at'));
+    return[back(),h('h2',{},'البلاغات'),l.length?l.map(r=>h('div',{className:'card'},h('strong',{},r.title||'بلاغ'),h('div',{},r.reason),h('div',{className:'row'},r.book_id&&btn('فتح الرواية',()=>show('book',r.book_id),'alt'),btn('تمت المعالجة',async()=>{await rpc('resolve_report',{p_id:r.id,p_resolution:'تمت المعالجة'});show('reports')})))):empty('لا توجد بلاغات')];
+  },
+  async users(q=''){
+    const l=await rpc('admin_users',{p_q:q,p_limit:100}),s=input('ابحث بالاسم أو البريد',q);
+    return[back(),h('h2',{},'المستخدمون'),s,btn('بحث',()=>show('users',s.value.trim()),'alt'),h('div',{className:'row'}),l.map(u=>{
+      const sel=me.is_owner&&!u.is_owner&&h('select',{},h('option',{value:''},'بدون رتبة'),roles.map(r=>h('option',{value:r.id,selected:r.id===u.role_id},r.name)));
+      if(sel)sel.onchange=async()=>{try{await rpc('set_role',{p_user:u.id,p_role:sel.value||null});toast('تم تعيين الرتبة')}catch(e){fail(e);show('users',q)}};
+      return h('div',{className:'card'},h('strong',{},nameOf(u)),h('div',{className:'mut'},[u.email,u.is_owner?'المالك':'',u.banned?'محظور':''].filter(Boolean).join(' · ')),sel,
+        can('ban')&&!u.is_owner&&u.id!==uid&&btn(u.banned?'رفع الحظر':'حظر',async()=>{await rpc('ban_user',{p_user:u.id,p_on:!u.banned});show('users',q)},'bad'))})];
+  },
+  async roles(){
+    await loadMe();
+    const form=r=>{const n=input('اسم الرتبة',r.name||''),boxes=Object.entries(PERMS).map(([k,t])=>({k,t,el:h('input',{type:'checkbox',checked:!!r.perms?.includes(k)})}));
+      return h('div',{className:'card'},n,boxes.map(x=>h('label',{},x.el,x.t)),h('div',{className:'row'},
+        btn(r.id?'حفظ':'إضافة الرتبة',async()=>{if(!n.value.trim())return toast('اكتب اسم الرتبة');await rpc('save_role',{p_id:r.id||null,p_name:n.value.trim().slice(0,30),p_perms:boxes.filter(x=>x.el.checked).map(x=>x.k)});toast('تم');show('roles')}),
+        r.id&&!r.builtin&&btn('حذف',async()=>{if(!confirm('حذف الرتبة؟'))return;await rpc('delete_role',{p_id:r.id});show('roles')},'bad')))};
+    return[back(),h('h2',{},'الرتب'),roles.map(form),h('h3',{},'رتبة جديدة'),form({})];
+  },
+  async cats(){
+    const l=await ok(sb.from('categories').select('name').order('pos')),t=h('textarea',{className:'body',value:l.map(c=>c.name).join('\n')});
+    return[back(),h('h2',{},'التصنيفات'),empty('كل سطر تصنيف'),t,btn('حفظ',async()=>{await rpc('set_categories',{p_list:t.value.split('\n').map(x=>x.trim()).filter(Boolean)});toast('تم')})];
+  },
+  async terms(){
+    const l=await ok(sb.from('blocked_terms').select('term')),t=h('textarea',{className:'body',value:l.map(c=>c.term).join('\n')});
+    return[back(),h('h2',{},'الكلمات المحظورة'),empty('كل سطر كلمة'),t,btn('حفظ',async()=>{await rpc('set_blocked_terms',{p_terms:t.value.split('\n').map(x=>x.trim()).filter(Boolean)});toast('تم')})];
+  },
+  async stats(){
+    const s=await rpc('admin_stats');
+    return[back(),h('h2',{},'الإحصائيات'),[['users','المستخدمون'],['writers','الكتّاب'],['published','الروايات المنشورة'],['pending','قيد المراجعة'],['reads','القراءات'],['comments','التعليقات'],['reports','البلاغات']].map(([k,t])=>card(t+': '+s[k]))];
+  },
+  async audit(){
+    const l=await ok(sb.from('audit').select('*').order('at',{ascending:false}).limit(100));
+    return[back(),h('h2',{},'سجل العمليات'),l.map(a=>card(a.action,a.who+' · '+new Date(a.at).toLocaleString('ar')+' · '+a.note))];
+  }
+};
+const back=()=>btn('رجوع',()=>show('admin'),'alt');
+
+(async()=>{
+  if(!window.supabase){$('m').textContent='تعذر تحميل المكتبة. تأكد من الاتصال وحدّث الصفحة.';return}
+  sb=window.supabase.createClient(URL_,KEY);
+  let started=false;
+  sb.auth.onAuthStateChange((ev,s)=>setTimeout(async()=>{
+    const id=s?.user?.id||null;
+    if(ev==='PASSWORD_RECOVERY'){const p=prompt('كلمة المرور الجديدة (8 أحرف على الأقل)');if(p?.length>=8){const{error}=await sb.auth.updateUser({password:p});error?fail(error):toast('تم تغيير كلمة المرور')}}
+    if(started&&id===uid)return;started=true;uid=id;
+    try{await loadMe()}catch(e){fail(e)}
+    if(tab==='admin'&&!isStaff())tab='home';
+    show(tab);
+  },0));
+})();
+</script></body></html>
