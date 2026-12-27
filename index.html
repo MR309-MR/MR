@@ -546,7 +546,7 @@ const li=(icon,t,f,right)=>{const b=h('button',{className:'li'},ic(icon,22),h('s
 screens.more=async()=>{
   const sw=h('span',{className:'sw'+(light()?'':' on')});
   return[hd('الإعدادات'),
-    uid&&me?(()=>{const c=h('button',{className:'row2'},avatar(me,64),h('div',{className:'tx'},h('strong',{},nameOf(me)),h('div',{className:'mut'},me.is_owner?'المالك':roles.find(r=>r.id===me.role_id)?.name||'قارئ · استمتع بالقراءة')));c.onclick=()=>go('profile');return c})():loginCard('سجّل الدخول للتفاعل مع الروايات وحفظ تقدمك'),
+    uid&&me?(()=>{const c=h('button',{className:'row2'},avatar(me,64),h('div',{className:'tx'},h('strong',{},nameOf(me)),h('div',{className:'mut'},me.is_owner?'.':roles.find(r=>r.id===me.role_id)?.name||'قارئ · استمتع بالقراءة')));c.onclick=()=>go('profile');return c})():loginCard('سجّل الدخول للتفاعل مع الروايات وحفظ تقدمك'),
     colorPick(),
     h('div',{className:'list'},li('moon','الوضع الليلي',()=>{try{localStorage.setItem('mr_light',light()?'0':'1')}catch(e){}applyTheme();sw.classList.toggle('on',!light())},sw),li('bell','الإشعارات',()=>go('notif'),unread()?h('span',{className:'pill'},String(unread())):null),li('heart','المجتمع',()=>go('community')),li('shield','إنجازاتي',()=>go('ach')),li('pen','كتاباتي',()=>go('write')),isStaff()?li('shield','لوحة الإدارة',()=>go('admin')):null),
     h('div',{className:'list'},li('info','الشروط والخصوصية',()=>go('legal','privacy')),li('mail','تواصل معنا',()=>go('contact'))),
