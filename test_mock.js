@@ -1,0 +1,7 @@
+(()=>{const uid='u1';const W={id:'w1',owner_id:uid,type:'manga',title:'تجربة',description:'وصف',language:'ar',status:'ongoing',categories:['أكشن'],cover_path:'u1/w1/c.jpg',review_state:'approved',rights_confirmed:true,hidden:false};
+const T={comic_works:[W],books:[{id:'b1',title:'رواية'}],pub_books:[{id:'b1',title:'رواية',hidden:false,deleted:false,mod_reason:null,author_paused:false,author_id:uid,published_at:'2026-01-01'}],comic_chapters:[{id:'c1',work_id:'w1',no:'1.00',title:'',review_state:'draft'}],comic_pages:[{chapter_id:'c1',pos:1,path:'a',width:800,height:1200},{chapter_id:'c1',pos:2,path:'b',width:800,height:1200}],comic_categories:[{type:'manga',name:'أكشن',pos:1}],profiles:[{id:uid,display_name:'MR',pen_name:'MR',is_owner:true}],app_config:[{id:1}]};
+const Q=t=>{let one=false;const p=new Proxy({},{get:(_,k)=>k==='then'?(r=>r({data:one?(T[t]||[])[0]||null:T[t]||[],error:null})):(...a)=>{if(k==='single'||k==='maybeSingle')one=true;return p}});return p};
+const perms={comic_can_publish:true};
+window.supabase={createClient:()=>({from:Q,rpc:(n)=>Promise.resolve({data:n in perms?perms[n]:[],error:null}),
+storage:{from:()=>({createSignedUrls:async p=>({data:p.map(x=>({path:x,signedUrl:'data:,'}))}),getPublicUrl:()=>({data:{publicUrl:'data:,'}})})},
+auth:{getSession:async()=>({data:{session:{user:{id:uid}}}}),onAuthStateChange:cb=>{setTimeout(()=>cb('INITIAL_SESSION',{user:{id:uid}}),0);return{data:{subscription:{unsubscribe(){}}}}}}})}})();
