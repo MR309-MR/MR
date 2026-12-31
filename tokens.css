@@ -1,0 +1,7 @@
+/* 1. primitives */
+:root{--navy-900:#0e1a2b;--navy-700:#1d3557;--blue-600:#2457d6;--blue-300:#8fb0ff;--gray-50:#f6f7f9;--gray-200:#dfe3ea;--gray-600:#566074;--white:#fff;--green-700:#17704a;--green-300:#6fd3a6;--amber-800:#8a5300;--amber-300:#f0c36a;--red-700:#b3261e;--red-300:#ff9b93;
+--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--space-8:32px;--radius-1:10px;--radius-2:18px;
+/* 2. semantic (light) */
+--bg:var(--gray-50);--surface:var(--white);--text:var(--navy-900);--muted:var(--gray-600);--line:var(--gray-200);--brand:var(--navy-700);--action:var(--blue-600);--on-action:var(--white);--ok:var(--green-700);--warn:var(--amber-800);--danger:var(--red-700);
+--font:"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1320;--surface:#131f31;--text:#eef1f6;--muted:#a7b1c2;--line:#26354d;--brand:var(--blue-300);--action:var(--blue-300);--on-action:var(--navy-900);--ok:var(--green-300);--warn:var(--amber-300);--danger:var(--red-300)}}
