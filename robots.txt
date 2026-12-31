@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://damkknghjxxojdvshbmu.supabase.co/functions/v1/sitemap
